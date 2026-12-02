@@ -13,25 +13,38 @@ dotenv.config({ path: path.join(__dirname, ".env") });
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
 
-const allowedOrigins = (
-  process.env.CLIENT_URL ||
-  "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
-)
+const defaultOrigins = [
+  "https://codepath-mentor-frontend.onrender.com",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:4173",
+];
+
+const envOrigins = (process.env.CLIENT_URL || "")
   .split(",")
-  .map((o) => o.trim())
+  .map((o) => o.trim().replace(/\/+$/, ""))
   .filter(Boolean);
 
-// Middleware
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(new Error("Origin not allowed by CORS"));
-    },
-  })
-);
+const allowedOrigins = Array.from(new Set([...defaultOrigins, ...envOrigins]));
+
+const corsOptions = {
+  origin(origin, callback) {
+    const normalizedOrigin = origin ? origin.replace(/\/+$/, "") : origin;
+    if (!normalizedOrigin || allowedOrigins.includes(normalizedOrigin)) {
+      return callback(null, true);
+    }
+    const err = new Error(`Origin not allowed by CORS: ${origin}`);
+    err.status = 403;
+    return callback(err);
+  },
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+  optionsSuccessStatus: 204,
+};
+
+// Middleware (CORS placed before all API routes + explicit OPTIONS preflight)
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
 
 app.use(
   express.json({
